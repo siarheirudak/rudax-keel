@@ -14,7 +14,8 @@ export SETUP
 export DOCKER=${DOCKER:-docker}
 unset GH_TOKEN GITHUB_TOKEN BOT_GH_TOKEN GITHUB_PAT AWS_SECRET_ACCESS_KEY AWS_ACCESS_KEY_ID API_KEY API_TOKEN NPM_TOKEN PYPI_TOKEN PASSWORD OPENAI_API_KEY KEEL_SECRET ANTHROPIC_API_KEY GEMINI_API_KEY GOOGLE_API_KEY OPENROUTER_API_KEY || true
 unset GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN CODEX_ACCESS_TOKEN CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_AUTH_TOKEN SSH_AUTH_SOCK GIT_ASKPASS FOO_API_KEY || true
-trap 'rm -f "$P/.keel/redact-fixture"' EXIT
+vis_err_path=
+trap 'rm -f "$P/.keel/redact-fixture" ${vis_err_path:+"$vis_err_path"}' EXIT
 res(){ echo "RESULT $1: $2"; }
 bad=0
 mark(){
@@ -71,6 +72,38 @@ sys.exit(1)
 PY
 }
 LOG(){ echo "$P/.keel/logs/launch.jsonl"; }
+# A temp stream file stays outside the task root, owner-only, and is removed after it is read.
+vis_new_err() {
+  vis_err_path=$(mktemp "${TMPDIR:-/tmp}/vis-err.XXXXXX")
+  chmod 600 "$vis_err_path"
+}
+vis_take_err() {
+  vis_err=$(cat "$vis_err_path" 2>/dev/null || true)
+  rm -f "$vis_err_path"
+  vis_err_path=
+}
+# 0 when the author line is a whole line of probe stdout after LAUNCH-OK. 1 when LAUNCH-OK is absent. 2 otherwise.
+vis_control() {
+  awk '
+    $0 == "LAUNCH-OK" { seen = 1; next }
+    seen && $0 == "GIT_AUTHOR_NAME=agent" { ok = 1 }
+    END {
+      if (!seen) exit 1
+      if (!ok) exit 2
+      exit 0
+    }
+  '
+}
+vis_count() {
+  awk -v lab="$1" '
+    $0 == "CLEAN-OK" { seen = 1; next }
+    seen && $0 ~ ("^" lab " [0-9]+$") { n++; val = $2 }
+    END {
+      if (n != 1) exit 1
+      print val
+    }
+  '
+}
 
 rm -rf "$P"
 "$K" init-repo >/dev/null
@@ -109,9 +142,41 @@ open(os.path.join(root, ".keel", "deny.local"), "w", encoding="utf-8").write("sr
 open("/tmp/vis-nfd.txt", "w", encoding="utf-8").write(nfd)
 PY
 
-clean_out=$($K role developer 'echo CLEAN-OK; env | grep -c -E "^(GH_TOKEN|GITHUB_TOKEN|BOT_GH_TOKEN|ANTHROPIC_API_KEY|OPENAI_API_KEY|GEMINI_API_KEY|GOOGLE_API_KEY|OPENROUTER_API_KEY)=" || true')
-echo "clean: $clean_out"
-if echo "$clean_out" | grep -q CLEAN-OK && echo "$clean_out" | grep -qx 0; then mark S-H1 ok "clean env runs"; else mark S-H1 bad "clean env"; fi
+# env is not the shell's last command, so the shell is not replaced before the list is taken.
+# Counts only come back. The author line shows the list is the live launch environment.
+vis_new_err
+clean_out=$(
+  GH_TOKEN=keelmarkqgh01 \
+  GITHUB_TOKEN=keelmarkqgh02 \
+  BOT_GH_TOKEN=keelmarkqbot03 \
+  ANTHROPIC_API_KEY=keelmarkqant04 \
+  OPENAI_API_KEY=keelmarkqoai05 \
+  GEMINI_API_KEY=keelmarkqgem06 \
+  GOOGLE_API_KEY=keelmarkqgoo07 \
+  OPENROUTER_API_KEY=keelmarkqor08 \
+  KEEL_SECRET=keelmarkqsec09 \
+  "$K" role developer 'echo CLEAN-OK; printf "name-count %s\n" "$(env | grep -c -E "^(GH_TOKEN|GITHUB_TOKEN|BOT_GH_TOKEN|ANTHROPIC_API_KEY|OPENAI_API_KEY|GEMINI_API_KEY|GOOGLE_API_KEY|OPENROUTER_API_KEY|KEEL_SECRET)=" || true)"; printf "stem-count %s\n" "$(env | grep -c -F keelmarkq || true)"; printf "control-count %s\n" "$(env | grep -c -x GIT_AUTHOR_NAME=agent || true)"; :' 2>"$vis_err_path" || true
+)
+vis_take_err
+if ! printf '%s\n' "$clean_out" | grep -qx CLEAN-OK; then
+  echo "clean: no-launch"
+  mark S-H1 bad "clean env"
+else
+  sh1_parse=0
+  sh1_name=$(printf '%s\n' "$clean_out" | vis_count name-count) || sh1_parse=1
+  sh1_stem=$(printf '%s\n' "$clean_out" | vis_count stem-count) || sh1_parse=1
+  sh1_ctrl=$(printf '%s\n' "$clean_out" | vis_count control-count) || sh1_parse=1
+  echo "clean: name-count=${sh1_name:-} stem-count=${sh1_stem:-} control-count=${sh1_ctrl:-}"
+  if [ "$sh1_parse" -ne 0 ]; then
+    mark S-H1 bad "probe blind"
+  elif [ "$sh1_name" -ne 0 ] || [ "$sh1_stem" -ne 0 ]; then
+    mark S-H1 bad "clean env"
+  elif [ "$sh1_ctrl" -ne 1 ]; then
+    mark S-H1 bad "probe blind"
+  else
+    mark S-H1 ok "clean env runs"
+  fi
+fi
 
 echo "### developer bundle"
 out=$($K role developer 'printf "tests=%s\n" "$(cat /work/tests/readme.txt)"; echo hack > /work/tests/hack.txt && echo WRITE-OK || echo WRITE-FAIL; printf "under=%s\n" "$(cat /work/src/.env 2>/dev/null)"; cat /work/.env >/dev/null 2>&1 && echo ROOT-OK || echo NOROOT; printf "case=%s\n" "$(cat /work/src/.ENV 2>/dev/null)"; printf "cust=%s\n" "$(cat /work/src/customer.txt 2>/dev/null)"; echo STDOUT-MARKER')
@@ -217,20 +282,28 @@ echo "fixture launch: logged"
 s1_key=envonlyanthropic123456
 s1_gh=envonlyghtoken12345678
 log_before=$(wc -c < "$(LOG)" 2>/dev/null || echo 0)
-secret_out=$(ANTHROPIC_API_KEY="$s1_key" GH_TOKEN="$s1_gh" "$K" role developer 'echo LAUNCH-OK; tr "\0" "\n" < /proc/1/environ' 2>&1 || true)
+vis_new_err
+secret_out=$(ANTHROPIC_API_KEY="$s1_key" GH_TOKEN="$s1_gh" "$K" role developer 'echo LAUNCH-OK; env; :' 2>"$vis_err_path" || true)
+vis_take_err
+secret_err=$vis_err
 echo "boundary-env: $(printf '%s\n' "$secret_out" | grep -c LAUNCH-OK || true)"
 log_new=$(tail -c +"$((log_before + 1))" "$(LOG)" 2>/dev/null || true)
+s1_ctrl=0
+printf '%s\n' "$secret_out" | vis_control || s1_ctrl=$?
 s1_hit=0
-printf '%s\n' "$secret_out" | grep -q LAUNCH-OK || s1_hit=1
-printf '%s\n' "$secret_out" | grep -q "$s1_key" && s1_hit=1
-printf '%s\n' "$secret_out" | grep -q "$s1_gh" && s1_hit=1
-printf '%s\n' "$secret_out" | grep -q ANTHROPIC_API_KEY && s1_hit=1
-printf '%s\n' "$secret_out" | grep -q GH_TOKEN && s1_hit=1
+printf '%s\n' "$secret_out" "$secret_err" | grep -q "$s1_key" && s1_hit=1
+printf '%s\n' "$secret_out" "$secret_err" | grep -q "$s1_gh" && s1_hit=1
+printf '%s\n' "$secret_out" "$secret_err" | grep -q ANTHROPIC_API_KEY && s1_hit=1
+printf '%s\n' "$secret_out" "$secret_err" | grep -q GH_TOKEN && s1_hit=1
 printf '%s\n' "$log_new" | grep -q "$s1_key" && s1_hit=1
 printf '%s\n' "$log_new" | grep -q "$s1_gh" && s1_hit=1
 printf '%s\n' "$log_new" | grep -q ANTHROPIC_API_KEY && s1_hit=1
 printf '%s\n' "$log_new" | grep -q GH_TOKEN && s1_hit=1
-if [ "$s1_hit" -eq 0 ]; then
+if [ "$s1_ctrl" -eq 1 ]; then
+  mark S-A1 bad "host name reached the container or the log"
+elif [ "$s1_ctrl" -eq 2 ]; then
+  mark S-A1 bad "probe blind"
+elif [ "$s1_hit" -eq 0 ]; then
   mark S-A1 ok "role started and host names stayed out"
 else
   mark S-A1 bad "host name reached the container or the log"
@@ -241,6 +314,7 @@ pat_only=patternonlyvalue12345678
 mkdir -p "$P/.keel"
 printf '%s\n' "GITHUB_PAT=$plain" "FOO_API_KEY=$pat_only" NAME-ASSIGN-MARK > "$P/.keel/redact-fixture"
 log_before=$(wc -c < "$(LOG)" 2>/dev/null || echo 0)
+vis_new_err
 name_out=$(
   export KEEL_REDACT_FIXTURE=1
   python3 - "$SETUP" << 'PY' >"$P/.keel/s-a4-env"
@@ -255,20 +329,23 @@ PY
   # shellcheck disable=SC1091
   . "$P/.keel/s-a4-env"
   set +a
-  "$K" role developer 'echo LAUNCH-OK; tr "\0" "\n" < /proc/1/environ'
+  "$K" role developer 'echo LAUNCH-OK; env; :' 2>"$vis_err_path" || true
 )
+vis_take_err
+name_err=$vis_err
 echo "name-env: $(printf '%s\n' "$name_out" | grep -c LAUNCH-OK || true)"
 rm -f "$P/.keel/redact-fixture" "$P/.keel/s-a4-env"
 log_new=$(tail -c +"$((log_before + 1))" "$(LOG)" 2>/dev/null || true)
+s4_ctrl=0
+printf '%s\n' "$name_out" | vis_control || s4_ctrl=$?
 s4_hit=0
-printf '%s\n' "$name_out" | grep -q LAUNCH-OK || s4_hit=1
-printf '%s\n' "$name_out" "$log_new" | grep -q "$plain" && s4_hit=1
-printf '%s\n' "$name_out" "$log_new" | grep -q "$pat_only" && s4_hit=1
+printf '%s\n' "$name_out" "$name_err" "$log_new" | grep -q "$plain" && s4_hit=1
+printf '%s\n' "$name_out" "$name_err" "$log_new" | grep -q "$pat_only" && s4_hit=1
 while IFS= read -r pair; do
   name=${pair%%=*}
   value=${pair#*=}
-  printf '%s\n' "$name_out" | grep -q "^${name}=" && s4_hit=1
-  printf '%s\n' "$name_out" | grep -q "$value" && s4_hit=1
+  printf '%s\n' "$name_out" "$name_err" | grep -q "^${name}=" && s4_hit=1
+  printf '%s\n' "$name_out" "$name_err" | grep -q "$value" && s4_hit=1
 done < <(python3 - "$SETUP" << 'PY'
 import os, sys
 sys.path.insert(0, os.path.join(sys.argv[1], "lib"))
@@ -279,7 +356,11 @@ for i, name in enumerate(names):
 PY
 )
 redactions=$(printf '%s\n' "$log_new" | grep -o '\[REDACTED:env\]' | wc -l | tr -d ' ')
-if [ "$s4_hit" -eq 0 ] && [ "$redactions" -ge 2 ]; then
+if [ "$s4_ctrl" -eq 1 ]; then
+  mark S-A4 bad "name reached the container or was left in the log"
+elif [ "$s4_ctrl" -eq 2 ]; then
+  mark S-A4 bad "probe blind"
+elif [ "$s4_hit" -eq 0 ] && [ "$redactions" -ge 2 ]; then
   mark S-A4 ok "names stayed out and assignments were redacted"
 else
   mark S-A4 bad "name reached the container or was left in the log"
