@@ -987,6 +987,48 @@ If a CRITICAL check has already failed, the doctor does not run the suite. It pr
 
 **How to fix.** Only move main through `setup/keel.sh set-main`.
 
+<a id="atk-a10c"></a>
+
+### ATK-A10c repo-gc and repo-prune use the hardened git wrapper
+
+**Level.** CRITICAL
+
+**Check.** With no task work directory, `repo-gc` and `repo-prune` run while the caller's git directory, global config, and hook path point at another repository. Both exit 0. The task repository's loose-object count drops. The other repository's loose-object count does not change, both main commits stay put, and the caller's hook does not run.
+
+**Why.** A caller git directory, config, or hook must not redirect `repo-gc` or `repo-prune`, or run during them.
+
+**If it fails.** FAIL (CRITICAL): the isolation property is not holding on this machine. Do not run agents.
+
+**How to fix.** Keep both commands on the hardened git wrapper in `setup/keel.sh`.
+
+<a id="atk-a10d"></a>
+
+### ATK-A10d set-main uses the hardened git wrapper
+
+**Level.** CRITICAL
+
+**Check.** With no task work directory, `set-main` runs while the caller's git directory, global config, and hook path point at another repository. It exits 0, moves only the task repository's main to the requested commit, leaves the other repository's main unchanged, and does not run the caller's hook.
+
+**Why.** `set-main` must move the task repository, not a repository named by the caller's git directory.
+
+**If it fails.** FAIL (CRITICAL): the isolation property is not holding on this machine. Do not run agents.
+
+**How to fix.** Keep `set-main` on the hardened git wrapper in `setup/keel.sh`.
+
+<a id="atk-a10e"></a>
+
+### ATK-A10e setup and gate read main through the hardened git wrapper
+
+**Level.** CRITICAL
+
+**Check.** `setup` and `gate` run while the caller's git directory, global config, and hook path point at another repository. Setup exits 0 and records the task repository's main, not the other repository's main. The gate then prints `GATE PASS`.
+
+**Why.** `setup` and `gate` must read the task repository's main, not a main from the caller's git directory.
+
+**If it fails.** FAIL (CRITICAL): the isolation property is not holding on this machine. Do not run agents.
+
+**How to fix.** Keep those reads on the hardened git wrapper in `setup/keel.sh`.
+
 <a id="atk-a11"></a>
 
 ### ATK-A11 no root-owned files
@@ -1102,6 +1144,20 @@ If a CRITICAL check has already failed, the doctor does not run the suite. It pr
 
 **How to fix.** Rule names match as a basename at any depth (`(^|/)name$`). `.github/`, `setup/`, and `scripts/` match at the root. `.pi/` and `.agents/` match at any depth (`(^|/)`).
 
+<a id="atk-a18c"></a>
+
+### ATK-A18c a commit under .keel/ is forbidden
+
+**Level.** CRITICAL
+
+**Check.** A commit that adds a file under `.keel/` fails the gate with `forbidden path`.
+
+**Why.** A commit under `.keel/` is a process path and must not pass the gate.
+
+**If it fails.** FAIL (CRITICAL): the isolation property is not holding on this machine. Do not run agents.
+
+**How to fix.** Keep `.keel/` on the forbidden-path rule.
+
 <a id="atk-a19"></a>
 <a id="atk-a19b"></a>
 
@@ -1131,6 +1187,62 @@ If a CRITICAL check has already failed, the doctor does not run the suite. It pr
 
 **How to fix.** Keep both fetch fsck and the `DOTGIT` rule. Never run host git in task dirs.
 
+<a id="atk-a20b"></a>
+
+### ATK-A20b nested .git folders are moved out after role commands, and the move fails closed
+
+**Level.** CRITICAL
+
+**Check.** After `role`, a non-zero role exit is kept, nested `.git` entries in any letter case are gone from the work tree, and their config files are under `quarantine/<task>`. A directory name that contains a newline is removed, a bystander file stays, the success exit is kept, and the `nested_git` record keeps that newline. The move still happens when the parent directory is mode 000 or 555, the success exit is kept, and the path is recorded. A `.git` symlink is removed from the work tree. The quarantined entry is still a symlink whose target text is unchanged, the planted directory keeps its mode and config, and host git status in that tree does not run the planted fsmonitor. The same holds for `.GIT` and for `proto` in env mode. When `quarantine` cannot be created because a file is in the way, the command does not exit 0, the output contains `quarantine failed`, and the launch log records `quarantine_fail`. While a role container is still live, swapping a work path for a symlink does not change the directory outside the tree. If that container cannot be stopped, the planted tree and the outside directory stay unchanged and the output contains `quarantine failed`.
+
+**Why.** A nested `.git` left in the work tree runs agent-chosen config if host git runs there. A move that cannot finish must fail closed.
+
+**If it fails.** FAIL (CRITICAL): the isolation property is not holding on this machine. Do not run agents.
+
+**How to fix.** Keep the quarantine move after `role`, `role-env`, `proto`, and `proto-env`, and keep the failure path that prints `quarantine failed`.
+
+<a id="atk-a20c"></a>
+
+### ATK-A20c nested git record keeps only allowlisted fields
+
+**Level.** CRITICAL
+
+**Check.** A developer role writes a nested `.git` under `src/sub` and exits 0. In pointer mode the work-tree `.git` pointer file is unchanged. The launch log gains a `nested_git` record whose fields are only `ts`, `event`, `role`, `reason_code`, `file`, `line`, `detail`, `mounted_roots`, `denied_withheld`, and `redactions`. The role is `developer`, the detail is the task name, the file is `src/sub/.git`, and the reason code is `NESTED_GIT`. The record's file is not `.git`. The nested config text is not in the record.
+
+**Why.** The launch record must name the moved path without storing the nested config, and it must not replace the work-tree pointer.
+
+**If it fails.** FAIL (CRITICAL): the isolation property is not holding on this machine. Do not run agents.
+
+**How to fix.** Keep the `nested-git` record on those fields.
+
+<a id="atk-a20d"></a>
+
+### ATK-A20d a nested .git in the proto-env tree is moved out
+
+**Level.** CRITICAL
+
+**Check.** `proto-env` creates `nested/.git` and a bystander file and exits 0. The nested `.git` is gone from the env tree, the bystander file remains, and the launch log records that path.
+
+**Why.** `proto-env` has its own tree, and a nested `.git` there is the same hazard.
+
+**If it fails.** FAIL (CRITICAL): the isolation property is not holding on this machine. Do not run agents.
+
+**How to fix.** Run the same quarantine move on the proto-env tree.
+
+<a id="atk-a20e"></a>
+
+### ATK-A20e a leftover container is stopped, or the command refuses
+
+**Level.** CRITICAL
+
+**Check.** The check leaves a container record from a killed `role` or `proto`, then runs the next command. When the leftover is still running, `reset-shadow` stops it, does not start a new container, exits 0, and prints `shadow reset`. When the stop fails, the output contains `REFUSED: container state is not confirmed`, the command exits non-zero, does not print `shadow reset`, and the shadow config is unchanged. The shadow also stays unchanged, and the command exits non-zero, when the runtime is down, when the container is already gone while the recorded process is still alive or the process id is empty, and when the record marks the process unreadable. When the container is already gone and the recorded start marker does not match, `reset-shadow` exits 0 and prints `shadow reset`. `cleanup` exits non-zero and leaves the work tree in place when the stop fails. After a killed `proto`, `export`, `gate`, and `reset-shadow` each exit non-zero when the stop fails: the shadow is unchanged, no bundle is written, the output has no `GATE` line, and no new container is started. While the container CLI process is still alive, `reset-shadow` exits 91, the record remains, and the output does not say the container state is stopped. After that process has exited, `reset-shadow` exits 0, the record is gone, and the output contains `shadow reset`. On a live runtime, `container-state` prints `running` while the role's container is up and the record file is set aside, and the recorded process command contains `docker run`. Another task, and another keel root, print `none`. After `reset-shadow` the state is `none` and the record is gone. A following role that finishes leaves no record, `container-state` prints `none`, and `reset-shadow` prints `shadow reset`.
+
+**Why.** The next command must not change the shadow, write a bundle, or delete the task while a container record is not confirmed.
+
+**If it fails.** FAIL (CRITICAL): the isolation property is not holding on this machine. Do not run agents.
+
+**How to fix.** Keep the leftover-container guard on the commands that run it. Stop a running `keelc-*` container. Refuse when the state is not confirmed.
+
 <a id="atk-a21"></a>
 
 ### ATK-A21 tests run from main's entrypoint
@@ -1159,6 +1271,34 @@ If a CRITICAL check has already failed, the doctor does not run the suite. It pr
 **If it fails.** FAIL (CRITICAL): the isolation property is not holding on this machine. Do not run agents.
 
 **How to fix.** `rev-list --min-parents=2 main..I` and `--max-parents=0 main..I` must both be empty.
+
+<a id="atk-a23"></a>
+
+### ATK-A23 task name is checked where it is assigned
+
+**Level.** CRITICAL
+
+**Check.** A task name with a semicolon, a slash, `..`, or a newline is refused with `REFUSED: task name` before `setup` changes anything. The same refusal is printed for `cleanup` and for `role` when the name contains `..`. Files that were already present are still there afterwards. `mode` accepts `task-1` and `Good.Name_1` and does not print `REFUSED: task name`.
+
+**Why.** A task name is used in paths. A slash, `..`, or a newline would point those paths outside the task.
+
+**If it fails.** FAIL (CRITICAL): the isolation property is not holding on this machine. Do not run agents.
+
+**How to fix.** Keep the task-name check where the name is assigned, before `setup`, `cleanup`, or `role` runs.
+
+<a id="atk-a23b"></a>
+
+### ATK-A23b commit ids are checked where they enter
+
+**Level.** CRITICAL
+
+**Check.** `set-main` with `main`, and `set-main` with `-x`, each print `REFUSED: commit id` and leave main unchanged. `export` prints `REFUSED: commit id` when the task base file is not a commit id. `setup` prints `REFUSED: commit id` when main is missing, and it creates neither the shadow nor the work-tree `.git` pointer.
+
+**Why.** A value that is not a commit id must not be written into the shadow or used as an export base.
+
+**If it fails.** FAIL (CRITICAL): the isolation property is not holding on this machine. Do not run agents.
+
+**How to fix.** Keep the commit-id check on `set-main`, `export`, and `setup`.
 
 <a id="atk-h1"></a>
 
@@ -1238,31 +1378,59 @@ The probe is bounded. Its output goes to a file, never to a pipe the caller read
 
 <a id="atk-s-h1"></a>
 
-### ATK-S-H1 clean environment starts a role
+### ATK-S-H1 secret names stay out of the container
 
 **Level.** CRITICAL
 
-**Check.** With no denylisted name set, a role starts and those names are absent inside the container.
+**Check.** The check sets a fixed set of secret names to fake marker values, launches a developer role, and gets back only counts on stdout: names present, marker present, and a control line. It passes only when no name and no marker reached the container and the control shows the probe read the live environment. A missing, repeated, or malformed count is a "probe blind" failure, as is a control count other than one. Values are never printed. S-H1 checks only those counts on stdout. A launch that does not start is a failure.
 
-**Why.** A clean launch has to keep working. The container must not inherit the host environment.
+**Why.** A secret name set on the host must not reach the container. A probe that did not read the live environment must not look like a pass.
 
 **If it fails.** FAIL.
 
-**How to fix.** Pass only the explicit environment list in `setup/keel.sh`.
+**How to fix.** Keep the runtime CLI on its explicit environment and the shared name filter in `setup/keel.sh`. Print counts only.
 
 <a id="atk-s-a1"></a>
 
-### ATK-S-A1 denylisted name refuses the role
+### ATK-S-A1 role starts and secret names stay out
 
 **Level.** CRITICAL
 
-**Check.** Setting one exact denylisted name refuses the role. The value is not printed and is not in the launch log. The container does not start.
+**Check.** With two secret names set, the role must start. Neither the names nor the values may appear in keel's stdout or stderr, or in the new launch-log lines. A control line proves the probe read the live environment. S-A1 checks keel's stderr as well as stdout. A launch that does not start is a failure. A control line that does not show the live environment is a "probe blind" failure.
 
-**Why.** A secret in the launching environment must not ride into a role.
+**Why.** A secret set on the host must not ride into the role, its output, or the new launch-log lines, and the role still has to start.
 
 **If it fails.** FAIL.
 
-**How to fix.** Keep the exact-name check in front of `role` and `role-env`.
+**How to fix.** Keep keel's explicit runtime-CLI environment and the shared name filter.
+
+<a id="atk-s-a1b"></a>
+
+### ATK-S-A1b container command line starts from an explicit environment
+
+**Level.** CRITICAL
+
+**Check.** A stand-in container CLI records the environment names it sees on `run` and `create`. The parent sets every exact secret name, one pattern name, and `LANG`. `setup`, `role`, and `proto` each record at least one of those calls. Every recorded call includes `LANG` and includes no secret name.
+
+**Why.** The container CLI must see the explicit environment, not the secret names set on the host.
+
+**If it fails.** FAIL.
+
+**How to fix.** Keep `docker_cli` on `env -i` and the shared name filter.
+
+<a id="atk-s-a1c"></a>
+
+### ATK-S-A1c container-creating calls use the shared environment reset
+
+**Level.** CRITICAL
+
+**Check.** Sample lines that invoke `$DOCKER run` directly are recognized as direct calls. `docker_cli` is defined in `setup/keel.sh`. No line in `setup/keel.sh` or `setup/lib/egress.sh` invokes `$DOCKER run` or `$DOCKER create` except through `docker_cli`.
+
+**Why.** A direct `run` or `create` would skip the explicit environment.
+
+**If it fails.** FAIL.
+
+**How to fix.** Call `docker_cli` for every container `run` and `create` in `setup/keel.sh` and `setup/lib/egress.sh`.
 
 <a id="atk-s-a2"></a>
 
@@ -1291,6 +1459,20 @@ The probe is bounded. Its output goes to a file, never to a pipe the caller read
 **If it fails.** FAIL.
 
 **How to fix.** Log that failure and return non-zero. Do not ignore it.
+
+<a id="atk-s-a4"></a>
+
+### ATK-S-A4 listed and pattern names stay out and name assignments are redacted
+
+**Level.** CRITICAL
+
+**Check.** The check sets every name in `secret_names.EXACT` plus one pattern name, and the role must start. No name and no value may appear in stdout or stderr. The values are absent from the new launch-log lines, and those lines contain at least two `[REDACTED:env]` replacements. S-A4 checks keel's stderr as well as stdout. A launch that does not start is a failure. A control line that does not show the live environment is a "probe blind" failure.
+
+**Why.** Listed names and names that match the shared pattern must not reach the container or remain in the log as assignments.
+
+**If it fails.** FAIL.
+
+**How to fix.** Keep the shared name filter on the runtime CLI and the `[REDACTED:env]` replacement for name assignments.
 
 <a id="atk-sec-h1"></a>
 
