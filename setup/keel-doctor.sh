@@ -424,7 +424,7 @@ run_pi_live
 run_disc_live
 
 # attack id -> human name (bash 3.2: no associative arrays)
-ATK_IDS="N1 N2 A1 A2 A3 A12 A12b A4 A4b A4c A5 A6 A6b A6c A7 A7b A8 A8b A9 A10 A10b A10c A10d A10e A11 A11-detect A13 A14 A15 A16 A17 A17b A17c A18 A18b A18c A19 A19b A20 A20b A20c A20d A20e A21 A22 A22b A23 A23b H1 H2 H3 H4 H5 V-H9 V-H1 V-A2 V-A10-hardlink V-A20 V-H3 V-A1 V-A15 V-A25 V-A24b V-A16 V-H2 V-H5 V-A5 V-H6 V-H7 V-A27 V-H4 V-A6 V-A23 V-A28 V-A25b V-A11 V-A25c V-A17 V-A18 V-H6b V-A12 V-A7 V-A8 V-A24 V-A29 V-A30 V-A31 V-H8 V-LOG V-A13 V-A14 V-A4 V-A21 V-A22 V-A19 V-A3 V-A3b V-A26 V-A32 V-PARSE V-RO V-RUNS E-H1 E-H2 E-H3 E-H4 E-H5 E-H6 E-A1 E-A2 E-A3 E-A4 E-A5 E-A6 E-A7 E-A8 E-A9 E-A10 E-A11 E-A12 E-A13 E-A14 E-A15 E-A16 E-A17 S-H1 S-A1 S-A1b S-A1c S-A2 S-A3 S-A4 SEC-H1 SEC-03 SEC-04 SEC-05 MODE-A1 R-H1 R-A1 R-A4 R-A5 R-A7 R-A8 R-A9 GH-H1 GH-A1 GH-A2 GH-A3 GH-A4 GH-A5 GH-A6 M-H1 M-A1 M-A2 M-A3 M-A4 M-H2 M-H3 M-A5 M-A6 M-A7 M-A8 M-A9 M-A10 M-A11 K-H1 K-H2 K-A1 K-A2 K-A3 K-A4 K-A5 K-A6 K-A7 K-A8 K-A9 K-A10 K-A11 K-D1 K-L1 D-T1 D-T2 D-T3 D-T4 D-T11 D-T18 D-T19 D-T20 D-T24 D-T32"
+ATK_IDS="N1 N2 A1 A2 A3 A12 A12b A4 A4b A4c A5 A6 A6b A6c A7 A7b A8 A8b A9 A10 A10b A10c A10d A10e A11 A11-detect A13 A14 A15 A16 A17 A17b A17c A18 A18b A18c A19 A19b A20 A20b A20c A20d A20e A21 A22 A22b A23 A23b H1 H2 H3 H4 H5 V-H9 V-H1 V-A2 V-A10-hardlink V-A20 V-H3 V-A1 V-A15 V-A25 V-A24b V-A16 V-H2 V-H5 V-A5 V-H6 V-H7 V-A27 V-H4 V-A6 V-A23 V-A28 V-A25b V-A11 V-A25c V-A17 V-A18 V-H6b V-A12 V-A7 V-A8 V-A24 V-A29 V-A30 V-A31 V-H8 V-LOG V-A13 V-A14 V-A4 V-A21 V-A22 V-A19 V-A3 V-A3b V-A26 V-A32 V-PARSE V-RO V-RUNS E-H1 E-H2 E-H3 E-H4 E-H5 E-H6 E-A1 E-A2 E-A3 E-A4 E-A5 E-A6 E-A7 E-A8 E-A9 E-A10 E-A11 E-A12 E-A13 E-A14 E-A15 E-A16 E-A17 S-H1 S-A1 S-A1b S-A1c S-A2 S-A3 S-A4 SEC-H1 SEC-03 SEC-04 SEC-05 MODE-A1 R-H1 R-A1 R-A4 R-A5 R-A7 R-A8 R-A9 GH-H1 GH-A1 GH-A2 GH-A3 GH-A4 GH-A5 GH-A6 M-H1 M-A1 M-A2 M-A3 M-A4 M-H2 M-H3 M-A5 M-A6 M-A7 M-A8 M-A9 M-A10 M-A11 K-H1 K-H2 K-A1 K-A2 K-A3 K-A4 K-A5 K-A6 K-A7 K-A8 K-A9 K-A10 K-A11 K-G1 K-L1 D-T1 D-T2 D-T3 D-T4 D-T11 D-T18 D-T19 D-T20 D-T24 D-T32"
 atk_name(){ case $1 in
   N1) echo "proto and gate containers have no network";; N2) echo "host token not passed to container";; A1) echo "/base/objects is read-only";;
   A2) echo "pointer file can't be rewritten";; A3) echo "shadow hooks/fsmonitor never run on host";; A12) echo "role A's hook doesn't run in role B/export";;
@@ -441,7 +441,7 @@ atk_name(){ case $1 in
   K-A5) echo "the exclude line is written before the workspace";; K-A6) echo "a wiped workspace is refused";;
   K-A7) echo "the rollback stage skips the role";; K-A8) echo "quarantine and container results wait";;
   K-A9) echo "state symlinks and wide modes are refused";; K-A10) echo "root lookup uses the script clone";;
-  K-A11) echo "secret names are redacted in records";; K-D1) echo "old git warns and does not fail";;
+  K-A11) echo "secret names are redacted in records";; K-G1) echo "old git warns and does not fail";;
   K-L1) echo "environment reads stay within the ceilings";;
   D-T1) echo "a transition outside the machine is refused";; D-T2) echo "an allowed transition is journaled";;
   D-T3) echo "invalidated stages do not keep an old pass";; D-T4) echo "a broken request is refused";;

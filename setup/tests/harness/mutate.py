@@ -341,7 +341,7 @@ M = {
  'M367': ('lib/dispatcher.py', 'symlink_refuse = 1  # symlink-refuse', 'symlink_refuse = 0  # symlink-refuse', 'a symlinked state folder is followed', ['K-A9']),
  'M368': ('lib/dispatcher.py', 'git_hardened = 1  # git-hardened', 'git_hardened = 0  # git-hardened', 'the root lookup drops its fixed git settings', ['K-A10']),
  'M369': ('lib/dispatcher.py', 'redact_records = 1  # redact-records', 'redact_records = 0  # redact-records', 'secret names are stored in records', ['K-A11']),
- 'M370': ('keel-doctor.sh', 'env02_min=2.32 # env02-min', 'env02_min=2.31 # env02-min', 'git older than 2.32 passes the environment check', ['K-D1']),
+ 'M370': ('keel-doctor.sh', 'env02_min=2.32 # env02-min', 'env02_min=2.31 # env02-min', 'git older than 2.32 passes the environment check', ['K-G1']),
 }
 SUITE_OF = {
     'M01': 'test-attacks.sh',

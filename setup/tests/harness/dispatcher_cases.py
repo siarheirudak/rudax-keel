@@ -1347,7 +1347,7 @@ CASES = (
     ("K-A9", case_k_a9),
     ("K-A10", case_k_a10),
     ("K-A11", case_k_a11),
-    ("K-D1", case_k_d1),
+    ("K-G1", case_k_d1),
     ("K-L1", case_k_l1),
     ("D-T1", case_d_t1),
     ("D-T2", case_d_t2),
