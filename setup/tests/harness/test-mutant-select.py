@@ -33,7 +33,7 @@ VIS = mids(45, 46) + mids(48, 52) + ["M69"] + mids(70, 72) + mids(104, 105) + ["
 VIS_FILE = mids(45, 46) + mids(48, 52) + mids(70, 71) + mids(104, 105) + ["M128", "M340"]
 EGRESS = mids(53, 66) + ["M68", "M76", "M77"]
 ATTACK = ["M03", "M17", "M27"] + mids(45, 68) + mids(70, 71) + mids(73, 77) + ["M79"] + mids(82, 85) + ["M%d" % n for n in range(341, 348)] + ["M349", "M350"]
-RUNTIME = ["M80", "M81"] + mids(86, 91) + ["M%d" % n for n in range(333, 340)]
+RUNTIME = ["M80", "M81"] + mids(86, 91) + ["M%d" % n for n in range(333, 340)] + ["M%d" % n for n in range(351, 375)]
 STEP4 = mids(94, 98) + ["M101", "M103"] + mids(104, 105) + mids(107, 118)
 KEEL = [
     "M03", "M17", "M27", "M47", "M67", "M69",
@@ -41,7 +41,7 @@ KEEL = [
     "M341", "M342", "M343", "M344", "M345", "M346", "M347", "M348",
     "M349", "M350",
 ]
-SECRET_NAMES = mids(45, 46) + mids(48, 52) + mids(70, 72) + mids(104, 105) + ["M128", "M340"]
+SECRET_NAMES = mids(45, 46) + mids(48, 52) + mids(70, 72) + mids(104, 105) + ["M128", "M340"] + ["M%d" % n for n in range(351, 370)] + ["M%d" % n for n in range(371, 375)]
 PI = mids(94, 98) + ["M101", "M103", "M107", "M109"] + mids(111, 118) + ["M123", "M224", "M225", "M226"]
 STEP5 = ["M{0}".format(n) for n in range(119, 139)]
 RESIDUAL = (
@@ -120,12 +120,16 @@ def validate():
     labeler_ids = ["M%d" % n for n in range(313, 333)]
     doctor_ids = ["M%d" % n for n in range(333, 340)]
     boundary_ids = ["M%d" % n for n in range(340, 351)]
-    added = len(legacy_ids) + len(step6_ids) + len(p1b_ids) + len(doc_ids) + len(plan_ids) + len(cover_ids) + len(pin_ids) + len(path_ids) + len(labeler_ids) + len(doctor_ids) + len(boundary_ids)
+    dispatcher_ids = ["M%d" % n for n in range(351, 375)]
+    added = len(legacy_ids) + len(step6_ids) + len(p1b_ids) + len(doc_ids) + len(plan_ids) + len(cover_ids) + len(pin_ids) + len(path_ids) + len(labeler_ids) + len(doctor_ids) + len(boundary_ids) + len(dispatcher_ids)
     if len(mf.CI_IDS) != len(set(mf.CI_IDS)) or len(mf.CI_IDS) != 93 + added:
         fail("CI id set changed")
-    if mf.CI_IDS[-len(boundary_ids):] != boundary_ids:
+    if mf.CI_IDS[-len(dispatcher_ids):] != dispatcher_ids:
+        fail("new CI ids are not M351-M374")
+    tail = len(dispatcher_ids)
+    if mf.CI_IDS[-tail - len(boundary_ids):-tail] != boundary_ids:
         fail("new CI ids are not M340-M350")
-    tail = len(boundary_ids)
+    tail += len(boundary_ids)
     if mf.CI_IDS[-tail - len(doctor_ids):-tail] != doctor_ids:
         fail("new CI ids are not M333-M339")
     tail += len(doctor_ids)
@@ -262,7 +266,7 @@ def validate():
             fail("%s drifted: %s" % (path, got))
         if any(mid not in mf.CI_IDS for mid in got):
             fail("%s includes a non-CI id" % path)
-    if len(ATTACK) != 48 or len(STEP4) != 21 or len(RUNTIME) != 15:
+    if len(ATTACK) != 48 or len(STEP4) != 21 or len(RUNTIME) != 39:
         fail("oracle list length changed")
     if len(VIS) != 15 or len(EGRESS) != 17:
         fail("policy list length changed")
@@ -350,7 +354,7 @@ def main():
     if "M03" not in KEEL or "M51" in KEEL or len(KEEL) != 24:
         fail("SEL-H1 keel set")
     expect_exact(["setup/lib/secret_names.py"], SECRET_NAMES, "secret-names")
-    if "M72" not in SECRET_NAMES or "M340" not in SECRET_NAMES or len(SECRET_NAMES) != 14:
+    if "M72" not in SECRET_NAMES or "M340" not in SECRET_NAMES or len(SECRET_NAMES) != 37:
         fail("secret name list selection")
     expect_exact(["setup/lib/visibility.py"], with_dependents("setup/lib/visibility.py", VIS_FILE), "SEL-H1 visibility")
     if set(KEEL) & set(VIS_FILE):
@@ -367,7 +371,10 @@ def main():
     expect_exact(["setup/tests/harness/attack-results.sh"], ["M78"], "attack-results")
     expect_exact(["setup/check.sh"], ["M79"], "SEL-H6")
     expect_exact(["setup/docker/ancestor-guard.sh"], ["M108"], "ancestor-guard")
-    expect_exact(["setup/keel-doctor.sh"], ["M89", "M110", "M129", "M333", "M334", "M335", "M336", "M339"], "keel-doctor")
+    expect_exact(["setup/keel-doctor.sh"], ["M89", "M110", "M129", "M333", "M334", "M335", "M336", "M339", "M370"], "keel-doctor")
+    expect_skip("scripts/keel", "keel command")
+    expect_exact(["setup/lib/dispatcher.py"], ["M%d" % n for n in range(351, 370)] + ["M%d" % n for n in range(371, 375)], "dispatcher")
+    expect_full("setup/dispatcher/transitions.v1.yaml", "dispatcher machine")
     expect_full("setup/common.sh", "common rules reader")
     expect_full("setup/rulesets/require-checks.json", "required checks file")
     expect_exact(["setup/lib/pi_launch.py"], with_dependents("setup/lib/pi_launch.py", PI), "pi_launch")

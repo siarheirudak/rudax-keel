@@ -20,6 +20,7 @@ else
 fi
 if [ "$happy_only" -eq 1 ]; then
   if [ "$ec" -ne 0 ]; then exit 1; fi
+  python3 "$HERE/dispatcher_cases.py" --happy || exit 1
   exit 0
 fi
 
@@ -458,3 +459,4 @@ else
   res GH-A6 "NOT BLOCKED"
 fi
 rm -rf "$gh_root"
+python3 "$HERE/dispatcher_cases.py"
