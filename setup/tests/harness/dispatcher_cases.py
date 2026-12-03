@@ -1295,6 +1295,233 @@ def case_d_t24():
     return False, "same=%s diff=%s" % (first == again, first != different)
 
 
+def _outside_tasks(clone):
+    tasks = os.path.join(clone, ".keel", "workspace", "tasks")
+    found = []
+    for path in tree_files(clone):
+        if path == tasks or path.startswith(tasks + os.sep):
+            continue
+        found.append(path)
+    return found
+
+
+def _read_json(path):
+    return json.loads(open(path, encoding="utf-8").read())
+
+
+def _plant(path, payload, append=False):
+    flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if append else os.O_TRUNC)
+    fd = os.open(path, flags, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        os.write(fd, payload)
+    finally:
+        os.close(fd)
+
+
+def case_k_a12():
+    root, clone, script = fresh()
+    try:
+        task_id = "T-00000024-abcd"
+        dispatcher.fixture_task(clone, task_id, "L0")
+        canary = os.path.join(clone, "canary-outside")
+        open(canary, "w", encoding="ascii").write("stay\n")
+        before = _outside_tasks(clone)
+        refused = []
+        for func in (
+            lambda: dispatcher.record_exit(clone, "..", 1),
+            lambda: dispatcher.record_pass(clone, "../T-00000024-abcd", "L0"),
+            lambda: dispatcher.pass_accepted(clone, "..", "L0"),
+        ):
+            try:
+                func()
+                refused.append(False)
+            except dispatcher.Refuse as exc:
+                refused.append(exc.reason == "task-id")
+        direct = all(refused) and refused
+        same = _outside_tasks(clone) == before and open(canary, encoding="ascii").read() == "stay\n"
+        wal = os.path.join(clone, ".keel", "workspace", "state", "wal.jsonl")
+        row = {
+            "phase": "IN_PROGRESS",
+            "key": "path-id",
+            "task_id": "..",
+            "kind": "advance",
+            "payload": {"note": "outside-token"},
+        }
+        _plant(wal, (json.dumps(row) + "\n").encode("utf-8"), append=True)
+        planted = _outside_tasks(clone)
+        code, out, err = run_keel(script, ["status"])
+        journal = code == 1 and "task id" in out and "outside-token" not in err
+        quiet = _outside_tasks(clone) == planted
+        stage = _read_json(os.path.join(clone, ".keel", "workspace", "tasks", task_id, "task.json"))
+        if direct and same and journal and quiet and stage["stage"] == "L0":
+            return True, "refused"
+        return False, "direct=%s same=%s journal=%s quiet=%s" % (direct, same, journal, quiet)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def case_k_a13():
+    root, clone, script = fresh()
+    try:
+        task_id = "T-00000025-abcd"
+        dispatcher.fixture_task(clone, task_id, "L0")
+        dispatcher.halt_after_progress(True)
+        try:
+            dispatcher.apply_request(
+                clone,
+                request(
+                    task_id,
+                    "advance",
+                    "orchestrator",
+                    {"to_stage": "WAITING_D2", "result_name": "WAITING_D2"},
+                ),
+            )
+        finally:
+            dispatcher.halt_after_progress(False)
+        base = os.path.join(clone, ".keel", "workspace")
+        task_path = os.path.join(base, "tasks", task_id, "task.json")
+        wal_path = os.path.join(base, "state", "wal.jsonl")
+        mid = _read_json(task_path)
+        wal = open(wal_path, encoding="utf-8").read()
+        crashed = mid["stage"] == "WAITING_D2" and "IN_PROGRESS" in wal and '"COMMITTED"' not in wal
+        code, out, err = run_keel(script, ["status", task_id])
+        later = _read_json(task_path)
+        wal2 = open(wal_path, encoding="utf-8").read()
+        if crashed and code == 0 and later["stage"] == "WAITING_D2" and '"COMMITTED"' in wal2:
+            return True, "record then commit"
+        return False, "crashed=%s code=%s stage=%s" % (crashed, code, later["stage"])
+    finally:
+        dispatcher.halt_after_progress(False)
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def case_k_a14():
+    root, clone, script = fresh()
+    try:
+        task_id = "T-00000026-abcd"
+        dispatcher.fixture_task(clone, task_id, "L0")
+        base = os.path.join(clone, ".keel", "workspace")
+        wal_path = os.path.join(base, "state", "wal.jsonl")
+        task_path = os.path.join(base, "tasks", task_id, "task.json")
+        row = {
+            "phase": "IN_PROGRESS",
+            "key": "cancel-open",
+            "task_id": task_id,
+            "kind": "cancel",
+            "payload": {"event": "cancel", "to_stage": "cancelled"},
+        }
+        _plant(wal_path, (json.dumps(row, sort_keys=True) + "\n").encode("utf-8"), append=True)
+        dispatcher.halt_after_progress(True)
+        try:
+            dispatcher.list_tasks(clone)
+        finally:
+            dispatcher.halt_after_progress(False)
+        mid = _read_json(task_path)
+        wal = open(wal_path, encoding="utf-8").read()
+        applied = mid["stage"] == "cancelled" and '"COMMITTED"' not in wal
+        dispatcher.list_tasks(clone)
+        later = _read_json(task_path)
+        wal2 = open(wal_path, encoding="utf-8").read()
+        if applied and later["stage"] == "cancelled" and '"COMMITTED"' in wal2:
+            return True, "cancel then commit"
+        return False, "applied=%s stage=%s" % (applied, later["stage"])
+    finally:
+        dispatcher.halt_after_progress(False)
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def case_k_a15():
+    root, clone, script = fresh()
+    try:
+        task_id = "T-00000027-abcd"
+        dispatcher.fixture_task(clone, task_id, "L0")
+        base = os.path.join(clone, ".keel", "workspace")
+        wal_path = os.path.join(base, "state", "wal.jsonl")
+        task_path = os.path.join(base, "tasks", task_id, "task.json")
+        audit_path = os.path.join(base, "state", "audit.jsonl")
+        token = "torn-line-token"
+        row = {
+            "phase": "IN_PROGRESS",
+            "key": "torn-cancel",
+            "task_id": task_id,
+            "kind": "cancel",
+            "payload": {"event": "cancel", "note": token},
+        }
+        _plant(wal_path, json.dumps(row).encode("utf-8"))
+        dispatcher.list_tasks(clone)
+        stage = _read_json(task_path)["stage"]
+        wal = open(wal_path, encoding="utf-8").read()
+        audit = open(audit_path, encoding="utf-8").read()
+        dropped = stage == "L0" and token not in wal and token not in audit and "torn-journal" in audit
+        middle = "middle-line-token"
+        kept = json.dumps({"phase": "COMMITTED", "key": "kept", "task_id": task_id})
+        _plant(wal_path, ("%s\n%s\n" % (middle, kept)).encode("utf-8"))
+        try:
+            dispatcher.list_tasks(clone)
+            refused = False
+        except dispatcher.Refuse as exc:
+            refused = exc.reason == "journal"
+        body = open(wal_path, encoding="utf-8").read()
+        if dropped and refused and middle in body and stage == "L0":
+            return True, "dropped"
+        return False, "dropped=%s refused=%s" % (dropped, refused)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def case_k_a16():
+    root, clone, script = fresh()
+    holder = None
+    saved = dispatcher.LOCK_WAIT_SECONDS
+    try:
+        task_id = "T-00000028-abcd"
+        dispatcher.fixture_task(clone, task_id, "L0")
+        base = os.path.join(clone, ".keel", "workspace")
+        audit_path = os.path.join(base, "state", "audit.jsonl")
+        before = ""
+        if os.path.isfile(audit_path):
+            before = open(audit_path, encoding="utf-8").read()
+        token = "raw-request-token"
+        secret = "sent-refusal-secret"
+        bad = request("..", "advance", "orchestrator", {"note": token, "GH_TOKEN": secret})
+        ready = os.path.join(root, "ready")
+        holder = spawn_python("dispatcher.hold_lock(%r, %r, 2)\n" % (clone, ready), 2.0, 0.0)
+        deadline = time.monotonic() + 3
+        while not os.path.exists(ready) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        dispatcher.LOCK_WAIT_SECONDS = 0.2
+        try:
+            dispatcher.apply_request(clone, bad)
+            held_reason = False
+        except dispatcher.Refuse as exc:
+            held_reason = exc.reason == "task-id"
+        mid = ""
+        if os.path.isfile(audit_path):
+            mid = open(audit_path, encoding="utf-8").read()
+        held = os.path.exists(ready) and held_reason and mid == before and token not in mid
+        holder.wait(timeout=5)
+        holder = None
+        dispatcher.LOCK_WAIT_SECONDS = saved
+        try:
+            dispatcher.apply_request(clone, bad)
+            free_reason = False
+        except dispatcher.Refuse as exc:
+            free_reason = exc.reason == "task-id"
+        after = open(audit_path, encoding="utf-8").read()
+        tree = _read_tree(base)
+        clean = free_reason and "task-id" in after and token not in tree and secret not in tree
+        if held and clean:
+            return True, "locked and redacted"
+        return False, "held=%s clean=%s reason=%s" % (held, clean, free_reason)
+    finally:
+        dispatcher.LOCK_WAIT_SECONDS = saved
+        if holder is not None and holder.poll() is None:
+            holder.kill()
+            holder.wait(timeout=5)
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def case_d_t32():
     root, clone, script = fresh()
     try:
@@ -1347,6 +1574,11 @@ CASES = (
     ("K-A9", case_k_a9),
     ("K-A10", case_k_a10),
     ("K-A11", case_k_a11),
+    ("K-A12", case_k_a12),
+    ("K-A13", case_k_a13),
+    ("K-A14", case_k_a14),
+    ("K-A15", case_k_a15),
+    ("K-A16", case_k_a16),
     ("K-G1", case_k_d1),
     ("K-L1", case_k_l1),
     ("D-T1", case_d_t1),

@@ -183,6 +183,13 @@ def safe_task_id(text):
     return isinstance(text, str) and ID_RE.fullmatch(text) is not None
 
 
+def _require_task_id(task_id):
+    if not task_id_check:
+        return
+    if not safe_task_id(task_id):
+        raise Refuse("task-id", "keel: refused: task id")
+
+
 def now_stamp():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
@@ -326,6 +333,20 @@ def _append(parent, name, payload):
     try:
         info = os.fstat(fd)
         if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+            raise Refuse("symlink", "keel: refused: symlink")
+        if info.st_mode & 0o177:
+            raise Refuse("mode", "keel: refused: mode")
+        os.write(fd, payload)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _rewrite(parent, name, payload):
+    fd = _open_checked(parent, name, os.O_WRONLY | os.O_TRUNC, 0o600)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
             raise Refuse("symlink", "keel: refused: symlink")
         if info.st_mode & 0o177:
             raise Refuse("mode", "keel: refused: mode")
@@ -755,17 +776,54 @@ def _audit(root, record):
         os.close(logs_fd)
 
 
+def _journal_pieces(raw):
+    if raw == b"":
+        return []
+    ended = raw.endswith(b"\n")
+    parts = raw.split(b"\n")
+    if ended:
+        parts = parts[:-1]
+    last = len(parts) - 1
+    pieces = []
+    for index, part in enumerate(parts):
+        pieces.append((part, ended or index != last))
+    return pieces
+
+
 def _wal_lines(state_fd):
     if not _exists_at(state_fd, "wal.jsonl"):
         return []
     info = _lstat_at(state_fd, "wal.jsonl")
     if stat.S_ISLNK(info.st_mode):
         raise Refuse("symlink", "keel: refused: symlink")
-    text = _read_file(state_fd, "wal.jsonl").decode("utf-8", "replace")
+    raw = _read_file(state_fd, "wal.jsonl")
+    pieces = _journal_pieces(raw)
     rows = []
-    for line in text.splitlines():
-        if line:
-            rows.append(json.loads(line))
+    kept = []
+    torn = None
+    for index, (part, terminated) in enumerate(pieces):
+        last = index == len(pieces) - 1
+        if part == b"":
+            continue
+        parsed = None
+        broken = False
+        try:
+            parsed = json.loads(part.decode("utf-8"))
+        except (UnicodeError, ValueError):
+            broken = True
+        if broken or not isinstance(parsed, dict):
+            if last:
+                torn = len(part)
+                break
+            raise Refuse("journal", "keel: refused: journal")
+        if not terminated:
+            torn = len(part)
+            break
+        rows.append(parsed)
+        kept.append(part + b"\n")
+    if torn is not None:
+        _rewrite(state_fd, "wal.jsonl", b"".join(kept))
+        _audit_fd(state_fd, {"reason": "torn-journal", "length": torn})
     return rows
 
 
@@ -809,6 +867,7 @@ def _release(fd):
 
 
 def _load_task(tasks_fd, task_id):
+    _require_task_id(task_id)
     if not _exists_at(tasks_fd, task_id):
         return None
     info = _lstat_at(tasks_fd, task_id)
@@ -829,6 +888,7 @@ def _load_task(tasks_fd, task_id):
 
 def _store_task(tasks_fd, task):
     task_id = task["task_id"]
+    _require_task_id(task_id)
     if not safe_task_id(task_id):
         raise Refuse("task-id", "keel: refused: task id")
     if not _exists_at(tasks_fd, task_id):
@@ -853,6 +913,7 @@ def _store_task(tasks_fd, task):
 
 
 def _effect_count(tasks_fd, task_id, key):
+    _require_task_id(task_id)
     if not _exists_at(tasks_fd, task_id):
         return 0
     task_fd = _ensure_dir(tasks_fd, task_id)
@@ -872,6 +933,7 @@ def _effect_count(tasks_fd, task_id, key):
 
 
 def _run_effect(tasks_fd, task_id, key):
+    _require_task_id(task_id)
     if EFFECT_DELAY:
         time.sleep(EFFECT_DELAY)
     if not _exists_at(tasks_fd, task_id):
@@ -888,11 +950,32 @@ def _run_effect(tasks_fd, task_id, key):
 
 
 def _role_marker(tasks_fd, task_id):
+    _require_task_id(task_id)
     task_fd = _ensure_dir(tasks_fd, task_id)
     try:
         _append(task_fd, "role-started", b"1\n")
     finally:
         os.close(task_fd)
+
+
+def _mark_committed(state_fd, row):
+    done = dict(row)
+    done["phase"] = "COMMITTED"
+    _wal_append(state_fd, done)
+
+
+def _cancel_record(tasks_fd, task):
+    if task.get("stage") == "cancelled":
+        return
+    task["stage"] = "cancelled"
+    history = task.get("history")
+    if not isinstance(history, list):
+        history = []
+    history.append("cancelled")
+    task["history"] = history
+    task["last_result"] = "cancelled"
+    task["updated_at"] = now_stamp()
+    _store_task(tasks_fd, task)
 
 
 def reconcile(state_fd, tasks_fd):
@@ -908,15 +991,24 @@ def reconcile(state_fd, tasks_fd):
     for row in pending:
         if row["key"] in committed:
             continue
-        task_id = row["task_id"]
+        task_id = row.get("task_id")
+        _require_task_id(task_id)
+        if row.get("kind") == "cancel":
+            task = _load_task(tasks_fd, task_id)
+            if task is None:
+                raise Refuse("unknown", "keel: refused: unknown task")
+            _cancel_record(tasks_fd, task)
+            if _HALT:
+                return
+            _mark_committed(state_fd, row)
+            committed.add(row["key"])
+            continue
         count = _effect_count(tasks_fd, task_id, row["key"])
         if count and reconcile_check:
             pass
         else:
             _run_effect(tasks_fd, task_id, row["key"])
-        done = dict(row)
-        done["phase"] = "COMMITTED"
-        _wal_append(state_fd, done)
+        _mark_committed(state_fd, row)
         committed.add(row["key"])
 
 
@@ -995,6 +1087,7 @@ def fixture_task(clone, task_id, stage):
 
 
 def record_pass(clone, task_id, stage):
+    _require_task_id(task_id)
     root = lookup_root(clone)
     inspect_layout(root)
 
@@ -1011,6 +1104,7 @@ def record_pass(clone, task_id, stage):
 
 
 def pass_accepted(clone, task_id, stage):
+    _require_task_id(task_id)
     root = lookup_root(clone)
     inspect_layout(root)
     found = {}
@@ -1081,6 +1175,7 @@ def classify_exit(code):
 
 
 def record_exit(clone, task_id, code):
+    _require_task_id(task_id)
     root = lookup_root(clone)
     inspect_layout(root)
     kind = classify_exit(code)
@@ -1142,11 +1237,6 @@ def _apply_edge(state_fd, tasks_fd, task, edge, payload, kind, initiator, key_st
     }
     _wal_append(state_fd, record)
     _run_effect(tasks_fd, task["task_id"], key)
-    if _HALT:
-        return task
-    done = dict(record)
-    done["phase"] = "COMMITTED"
-    _wal_append(state_fd, done)
     dest = edge["to"] if edge["to"] != "*" else task["stage"]
     if apply_invalidates:
         for stage in edge["invalidates"]:
@@ -1162,6 +1252,9 @@ def _apply_edge(state_fd, tasks_fd, task, edge, payload, kind, initiator, key_st
     task["last_payload"] = payload
     task["updated_at"] = now_stamp()
     _store_task(tasks_fd, task)
+    if _HALT:
+        return task
+    _mark_committed(state_fd, record)
     _audit_fd(state_fd, {"reason": "accepted", "key": key, "payload": payload})
     _after_l9b(state_fd, tasks_fd, task)
     return task
@@ -1194,21 +1287,21 @@ def _after_l9b(state_fd, tasks_fd, task):
 
 def _validate_request(request):
     if not isinstance(request, dict):
-        raise Refuse("schema", "keel: refused: schema", detail=request)
+        raise Refuse("schema", "keel: refused: schema")
     needed = ("schema_version", "task_id", "kind", "initiator", "payload", "created_at")
     for key in needed:
         if key not in request:
-            raise Refuse("schema", "keel: refused: schema", detail=request)
+            raise Refuse("schema", "keel: refused: schema")
     if request["schema_version"] != 1:
-        raise Refuse("schema", "keel: refused: schema", detail=request)
+        raise Refuse("schema", "keel: refused: schema")
     if request["kind"] not in KINDS:
-        raise Refuse("schema", "keel: refused: schema", detail=request)
+        raise Refuse("schema", "keel: refused: schema")
     if request["initiator"] not in ("dispatcher_only", "orchestrator", "owner", "script"):
-        raise Refuse("schema", "keel: refused: schema", detail=request)
+        raise Refuse("schema", "keel: refused: schema")
     if not isinstance(request["payload"], dict):
-        raise Refuse("schema", "keel: refused: schema", detail=request)
+        raise Refuse("schema", "keel: refused: schema")
     if not isinstance(request["created_at"], str) or request["created_at"] == "":
-        raise Refuse("schema", "keel: refused: schema", detail=request)
+        raise Refuse("schema", "keel: refused: schema")
     if not safe_task_id(request["task_id"]):
         raise Refuse("task-id", "keel: refused: task id")
 
@@ -1219,7 +1312,7 @@ def apply_request(clone, request):
         try:
             _validate_request(request)
         except Refuse as exc:
-            _audit_clone(clone, {"reason": exc.reason, "detail": exc.detail})
+            _audit_refusal(clone, exc.reason)
             raise
     elif not isinstance(request, dict) or request.get("kind") not in KINDS:
         root = lookup_root(clone)
@@ -1264,7 +1357,7 @@ def apply_request(clone, request):
             _audit_fd(state_fd, {"reason": "accepted", "payload": payload})
             return task
         if edge is None:
-            raise Refuse("transition", "keel: refused: transition", detail=request)
+            raise Refuse("transition", "keel: refused: transition")
         return _apply_edge(
             state_fd,
             tasks_fd,
@@ -1279,11 +1372,7 @@ def apply_request(clone, request):
     try:
         return _with_state(root, body)
     except Refuse as exc:
-        detail = exc.detail if exc.detail is not None else {"reason": exc.reason}
-        try:
-            _audit(root, {"reason": exc.reason, "detail": detail})
-        except Refuse:
-            pass
+        _audit_refusal(clone, exc.reason)
         raise
 
 
@@ -1306,16 +1395,27 @@ def _unchecked(clone, request):
         return
 
 
-def _audit_clone(clone, record):
+def _audit_refusal(clone, reason):
+    record = {"reason": reason}
     try:
         root = lookup_root(clone)
     except Refuse:
         _audit(None, record)
         return
     try:
-        _audit(root, record)
+        if inspect_layout(root) != "ok":
+            _audit(None, record)
+            return
     except Refuse:
-        _audit(None, record)
+        return
+
+    def body(state_fd, tasks_fd, logs_fd):
+        _audit_fd(state_fd, record)
+
+    try:
+        _with_state(root, body)
+    except Refuse:
+        return
 
 
 def halt_after_progress(enabled):
@@ -1369,6 +1469,8 @@ def _tasks_under(tasks_fd):
 
 
 def command_status(clone, task_id):
+    if task_id is not None:
+        _require_task_id(task_id)
     root = lookup_root(clone)
     try:
         kind = inspect_layout(root)
@@ -1400,6 +1502,7 @@ def command_status(clone, task_id):
 
 
 def command_wait(clone, task_id):
+    _require_task_id(task_id)
     root = lookup_root(clone)
     try:
         kind = inspect_layout(root)
@@ -1422,6 +1525,7 @@ def command_wait(clone, task_id):
 
 
 def command_cancel(clone, task_id):
+    _require_task_id(task_id)
     root = lookup_root(clone)
     try:
         kind = inspect_layout(root)
@@ -1446,14 +1550,8 @@ def command_cancel(clone, task_id):
             "payload": payload,
         }
         _wal_append(state_fd, record)
-        task["stage"] = "cancelled"
-        task["history"].append("cancelled")
-        task["last_result"] = "cancelled"
-        task["updated_at"] = now_stamp()
-        _store_task(tasks_fd, task)
-        done = dict(record)
-        done["phase"] = "COMMITTED"
-        _wal_append(state_fd, done)
+        _cancel_record(tasks_fd, task)
+        _mark_committed(state_fd, record)
         _audit_fd(state_fd, {"reason": "cancelled", "key": key})
         sys.stdout.write(format_status(task) + "\n")
 
