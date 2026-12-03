@@ -342,6 +342,10 @@ M = {
  'M368': ('lib/dispatcher.py', 'git_hardened = 1  # git-hardened', 'git_hardened = 0  # git-hardened', 'the root lookup drops its fixed git settings', ['K-A10']),
  'M369': ('lib/dispatcher.py', 'redact_records = 1  # redact-records', 'redact_records = 0  # redact-records', 'secret names are stored in records', ['K-A11']),
  'M370': ('keel-doctor.sh', 'env02_min=2.32 # env02-min', 'env02_min=2.31 # env02-min', 'git older than 2.32 passes the environment check', ['K-G1']),
+ 'M371': ('lib/dispatcher.py', 'record_before_commit = 1  # record-before-commit', 'record_before_commit = 0  # record-before-commit', 'the journal commit is written before the task record', ['K-A13']),
+ 'M372': ('lib/dispatcher.py', 'cancel_before_commit = 1  # cancel-before-commit', 'cancel_before_commit = 0  # cancel-before-commit', 'cancel reconcile commits without recording the cancel', ['K-A14']),
+ 'M373': ('lib/dispatcher.py', 'drop_torn_tail = 1  # drop-torn-tail', 'drop_torn_tail = 0  # drop-torn-tail', 'a torn final journal line is kept', ['K-A15']),
+ 'M374': ('lib/dispatcher.py', 'refusal_reason_only = 1  # refusal-reason-only', 'refusal_reason_only = 0  # refusal-reason-only', 'a refusal record stores the request body', ['K-A16']),
 }
 SUITE_OF = {
     'M01': 'test-attacks.sh',
@@ -678,6 +682,10 @@ SUITE_OF = {
     'M368': 'test-runtime.sh',
     'M369': 'test-runtime.sh',
     'M370': 'test-runtime.sh',
+    'M371': 'test-runtime.sh',
+    'M372': 'test-runtime.sh',
+    'M373': 'test-runtime.sh',
+    'M374': 'test-runtime.sh',
 }
 EXTRA_EDITS = {
     'M15': ['M14'],

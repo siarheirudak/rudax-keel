@@ -44,6 +44,10 @@ exit_classify = 1  # exit-classify
 symlink_refuse = 1  # symlink-refuse
 git_hardened = 1  # git-hardened
 redact_records = 1  # redact-records
+record_before_commit = 1  # record-before-commit
+cancel_before_commit = 1  # cancel-before-commit
+drop_torn_tail = 1  # drop-torn-tail
+refusal_reason_only = 1  # refusal-reason-only
 
 LOCK_WAIT_SECONDS = 2.0
 EFFECT_DELAY = 0.0
@@ -797,6 +801,12 @@ def _wal_lines(state_fd):
     if stat.S_ISLNK(info.st_mode):
         raise Refuse("symlink", "keel: refused: symlink")
     raw = _read_file(state_fd, "wal.jsonl")
+    if not drop_torn_tail:
+        rows = []
+        for line in raw.decode("utf-8", "replace").splitlines():
+            if line:
+                rows.append(json.loads(line))
+        return rows
     pieces = _journal_pieces(raw)
     rows = []
     kept = []
@@ -994,12 +1004,13 @@ def reconcile(state_fd, tasks_fd):
         task_id = row.get("task_id")
         _require_task_id(task_id)
         if row.get("kind") == "cancel":
-            task = _load_task(tasks_fd, task_id)
-            if task is None:
-                raise Refuse("unknown", "keel: refused: unknown task")
-            _cancel_record(tasks_fd, task)
-            if _HALT:
-                return
+            if cancel_before_commit:
+                task = _load_task(tasks_fd, task_id)
+                if task is None:
+                    raise Refuse("unknown", "keel: refused: unknown task")
+                _cancel_record(tasks_fd, task)
+                if _HALT:
+                    return
             _mark_committed(state_fd, row)
             committed.add(row["key"])
             continue
@@ -1251,10 +1262,16 @@ def _apply_edge(state_fd, tasks_fd, task, edge, payload, kind, initiator, key_st
         task["last_result"] = result
     task["last_payload"] = payload
     task["updated_at"] = now_stamp()
-    _store_task(tasks_fd, task)
-    if _HALT:
-        return task
-    _mark_committed(state_fd, record)
+    if record_before_commit:
+        _store_task(tasks_fd, task)
+        if _HALT:
+            return task
+        _mark_committed(state_fd, record)
+    else:
+        _mark_committed(state_fd, record)
+        _store_task(tasks_fd, task)
+        if _HALT:
+            return task
     _audit_fd(state_fd, {"reason": "accepted", "key": key, "payload": payload})
     _after_l9b(state_fd, tasks_fd, task)
     return task
@@ -1312,7 +1329,7 @@ def apply_request(clone, request):
         try:
             _validate_request(request)
         except Refuse as exc:
-            _audit_refusal(clone, exc.reason)
+            _audit_refusal(clone, exc.reason, request)
             raise
     elif not isinstance(request, dict) or request.get("kind") not in KINDS:
         root = lookup_root(clone)
@@ -1395,8 +1412,10 @@ def _unchecked(clone, request):
         return
 
 
-def _audit_refusal(clone, reason):
+def _audit_refusal(clone, reason, request=None):
     record = {"reason": reason}
+    if not refusal_reason_only and request is not None:
+        record["body"] = json.dumps(request, sort_keys=True)
     try:
         root = lookup_root(clone)
     except Refuse:

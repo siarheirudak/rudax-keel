@@ -344,6 +344,10 @@ FILES = {
     "M368": ["setup/lib/dispatcher.py"],
     "M369": ["setup/lib/dispatcher.py"],
     "M370": ["setup/keel-doctor.sh"],
+    "M371": ["setup/lib/dispatcher.py"],
+    "M372": ["setup/lib/dispatcher.py"],
+    "M373": ["setup/lib/dispatcher.py"],
+    "M374": ["setup/lib/dispatcher.py"],
 }
 
 # The CI set. Offline mutants stay out of pull-request runs.
@@ -637,6 +641,10 @@ CI_IDS = [
     "M368",
     "M369",
     "M370",
+    "M371",
+    "M372",
+    "M373",
+    "M374",
 ]
 
 # Docker mount probes, plus M01. Pull-request CI skips these. The daily full run includes them.
@@ -971,6 +979,10 @@ META = {
     "M368": ("git-hardened", "mechanism"),
     "M369": ("redact-records", "secret"),
     "M370": ("env02-min", "fail-closed"),
+    "M371": ("record-before-commit", "mechanism"),
+    "M372": ("cancel-before-commit", "mechanism"),
+    "M373": ("drop-torn-tail", "fail-closed"),
+    "M374": ("refusal-reason-only", "secret"),
 }
 
 # CI ids, in CI_IDS order. Pull-request selection never includes OFFLINE_IDS.
@@ -1096,6 +1108,10 @@ RUNTIME_CI = (
     "M368",
     "M369",
     "M370",
+    "M371",
+    "M372",
+    "M373",
+    "M374",
 )
 STEP4_CI = (
     "M94",
