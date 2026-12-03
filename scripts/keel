@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Entry point for the keel command.
+
+Locates this clone from its own file, loads the dispatcher next to it, and
+hands over the arguments and that clone. It does not read the environment,
+start a process, or write a file.
+"""
+
+import sys
+
+sys.dont_write_bytecode = True
+
+import importlib.util
+import os
+
+
+def load_dispatcher(clone):
+    path = os.path.join(clone, "setup", "lib", "dispatcher.py")
+    spec = importlib.util.spec_from_file_location("keel_dispatcher", path)
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def main(argv):
+    script = os.path.realpath(__file__)
+    clone = os.path.dirname(os.path.dirname(script))
+    module = load_dispatcher(clone)
+    if module is None:
+        sys.stderr.write("keel: dispatcher missing\n")
+        return 1
+    return module.main(list(argv), clone)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

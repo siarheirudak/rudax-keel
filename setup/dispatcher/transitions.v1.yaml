@@ -1,0 +1,850 @@
+{
+  "budget_refs": [
+    "L1_split_returns",
+    "L2_critic_returns",
+    "L4_tester_returns",
+    "L5_submissions",
+    "L5_context_returns",
+    "L5_deps_returns",
+    "L5_test_contradict_returns",
+    "L7_mutation_gap",
+    "L8_review_rounds",
+    "L9_qa_bug_returns",
+    "signature_change_once"
+  ],
+  "doc_ref": "docs/harness/orchestrator-dispatcher.md",
+  "edges": [
+    {
+      "budget_ref": null,
+      "from": "start",
+      "id": "start_to_L0",
+      "initiator": "dispatcher_only",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "L0",
+      "when": {
+        "event": "task_created_or_resumed"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "L0",
+      "id": "L0_to_WAITING_D2",
+      "initiator": "orchestrator",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "WAITING_D2",
+      "when": {
+        "result_name": "WAITING_D2"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "WAITING_D2",
+      "id": "WAITING_D2_to_L0",
+      "initiator": "owner",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "L0",
+      "when": {
+        "event": "d2_answered_logged"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "L0",
+      "id": "L0_to_WAITING_BRIEF_V2",
+      "initiator": "orchestrator",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "WAITING_BRIEF_V2",
+      "when": {
+        "result_name": "BRIEF_REJECTED"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "WAITING_BRIEF_V2",
+      "id": "WAITING_BRIEF_V2_to_L0",
+      "initiator": "owner",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "L0",
+      "when": {
+        "event": "brief_v2_approved"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "L0",
+      "id": "L0_to_L1",
+      "initiator": "orchestrator",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "L1",
+      "when": {
+        "result_name": "BRIEF_READY"
+      }
+    },
+    {
+      "budget_ref": "L1_split_returns",
+      "from": "L1",
+      "id": "L1_to_L0_split",
+      "initiator": "orchestrator",
+      "invalidates": [
+        "L1"
+      ],
+      "kind": "back",
+      "to": "L0",
+      "when": {
+        "result_name": "NEEDS_SPLIT"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "L1",
+      "id": "L1_to_L2",
+      "initiator": "script",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "L2",
+      "when": {
+        "result_name": "CONTEXT_READY"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "L2",
+      "id": "L2_to_L2C",
+      "initiator": "script",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "L2C",
+      "when": {
+        "event": "stubs_proposed_depth_checked"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "L2C",
+      "id": "L2C_to_WAITING_SPLIT",
+      "initiator": "script",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "WAITING_SPLIT",
+      "when": {
+        "event": "estimate_over_split_threshold"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "WAITING_SPLIT",
+      "id": "WAITING_SPLIT_to_L0_parts",
+      "initiator": "owner",
+      "invalidates": [
+        "L2",
+        "L2C",
+        "DEPS",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L9B",
+        "L10"
+      ],
+      "kind": "forward",
+      "to": "L0",
+      "when": {
+        "event": "split_accepted"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "WAITING_SPLIT",
+      "id": "WAITING_SPLIT_reject_stop",
+      "initiator": "owner",
+      "invalidates": [],
+      "kind": "terminal",
+      "to": "dossier",
+      "when": {
+        "event": "split_rejected"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "L2C",
+      "id": "L2C_to_DEPS",
+      "initiator": "script",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "DEPS",
+      "when": {
+        "result_name": "STUBS_READY"
+      }
+    },
+    {
+      "budget_ref": "L2_critic_returns",
+      "deep_reset": true,
+      "from": "L2C",
+      "id": "L2C_return_L2",
+      "initiator": "orchestrator",
+      "invalidates": [
+        "L2C",
+        "DEPS",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L9B",
+        "L10"
+      ],
+      "kind": "back",
+      "to": "L2",
+      "when": {
+        "event": "critic_return"
+      }
+    },
+    {
+      "budget_ref": "L2_critic_returns",
+      "from": "L2C",
+      "id": "L2C_budget_dossier",
+      "initiator": "dispatcher_only",
+      "invalidates": [],
+      "kind": "terminal",
+      "to": "dossier",
+      "when": {
+        "budget_ref": "L2_critic_returns",
+        "failure_category": "budget_exhausted"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "DEPS",
+      "id": "DEPS_to_WAITING_DEP_D2",
+      "initiator": "script",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "WAITING_DEP_D2",
+      "when": {
+        "result_name": "WAITING_DEP_D2"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "WAITING_DEP_D2",
+      "id": "WAITING_DEP_D2_to_DEPS",
+      "initiator": "owner",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "DEPS",
+      "when": {
+        "event": "dep_approved"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "DEPS",
+      "id": "DEPS_to_L3",
+      "initiator": "script",
+      "invalidates": [],
+      "kind": "forward",
+      "note": "DEPS install runs in ephemeral container (network, no host secrets/control-plane); cache/vendor RO later",
+      "to": "L3",
+      "when": {
+        "result_name": "DEPS_READY"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "L3",
+      "id": "L3_to_L4",
+      "initiator": "script",
+      "invalidates": [],
+      "kind": "forward",
+      "note": "L3 mounts: product tree RO, RW only test dirs (D-T30); host git diff --name-only defense in depth (test folders only)",
+      "to": "L4",
+      "when": {
+        "result_name": "TESTS_READY"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "L4",
+      "id": "L4_to_L5",
+      "initiator": "script",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "L5",
+      "when": {
+        "result_name": "RED_PASS"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "L4",
+      "id": "L4_skip_to_L5",
+      "initiator": "script",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "L5",
+      "when": {
+        "event": "red_gate_skipped_by_depth"
+      }
+    },
+    {
+      "budget_ref": "L4_tester_returns",
+      "deep_reset": true,
+      "from": "L4",
+      "id": "L4_fail_to_L3",
+      "initiator": "dispatcher_only",
+      "invalidates": [
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L9B",
+        "L10"
+      ],
+      "kind": "back",
+      "note": "mechanical FAIL \u2014 orchestrator does not vote",
+      "to": "L3",
+      "when": {
+        "failure_category_in": [
+          "import_error",
+          "build_error",
+          "empty_pass_rejected"
+        ]
+      }
+    },
+    {
+      "budget_ref": "L4_tester_returns",
+      "from": "L4",
+      "id": "L4_budget_dossier",
+      "initiator": "dispatcher_only",
+      "invalidates": [],
+      "kind": "terminal",
+      "to": "dossier",
+      "when": {
+        "budget_ref": "L4_tester_returns",
+        "failure_category": "budget_exhausted"
+      }
+    },
+    {
+      "budget_ref": "L5_submissions",
+      "from": "L5",
+      "id": "L5_to_L6",
+      "initiator": "script",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "L6",
+      "when": {
+        "event": "developer_submission"
+      }
+    },
+    {
+      "budget_ref": "L5_context_returns",
+      "from": "L5",
+      "id": "L5_to_L1_context",
+      "initiator": "orchestrator",
+      "invalidates": [
+        "L1"
+      ],
+      "kind": "back",
+      "spends_submission": false,
+      "to": "L1",
+      "when": {
+        "result_name": "NEEDS_CONTEXT"
+      }
+    },
+    {
+      "budget_ref": "signature_change_once",
+      "deep_reset": true,
+      "from": "L5",
+      "id": "L5_to_L2_signature",
+      "initiator": "orchestrator",
+      "invalidates": [
+        "L2",
+        "L2C",
+        "DEPS",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L9B",
+        "L10"
+      ],
+      "kind": "back",
+      "to": "L2",
+      "when": {
+        "result_name": "SIGNATURE_CHANGE_NEEDED"
+      }
+    },
+    {
+      "budget_ref": "signature_change_once",
+      "from": "L5",
+      "id": "L5_signature_second_dossier",
+      "initiator": "dispatcher_only",
+      "invalidates": [],
+      "kind": "terminal",
+      "to": "dossier",
+      "when": {
+        "budget_ref": "signature_change_once",
+        "failure_category": "budget_exhausted"
+      }
+    },
+    {
+      "budget_ref": "L5_deps_returns",
+      "from": "L5",
+      "id": "L5_to_DEPS",
+      "initiator": "orchestrator",
+      "invalidates": [],
+      "kind": "back",
+      "spends_submission": false,
+      "to": "DEPS",
+      "when": {
+        "result_name": "NEEDS_DEPENDENCY"
+      }
+    },
+    {
+      "budget_ref": "L5_test_contradict_returns",
+      "deep_reset": true,
+      "from": "L5",
+      "id": "L5_test_contradicts_brief_to_L3",
+      "initiator": "orchestrator",
+      "invalidates": [
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L9B",
+        "L10"
+      ],
+      "kind": "back",
+      "note": "developer result_name TEST_CONTRADICTS_BRIEF (alongside NEEDS_CONTEXT/NEEDS_DEPENDENCY); instruction do not fit code to contradicting test \u2014 stop, name test + brief clause; orchestrator verifies claim vs brief and decides L3 return; developer prose never forwarded to L3 \u2014 only orchestrator reformulated finding; spends L5_test_contradict_returns; behavioral stubs D-T25/D-T31",
+      "to": "L3",
+      "when": {
+        "failure_category": "test_contradicts_brief",
+        "result_name": "TEST_CONTRADICTS_BRIEF"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "L5",
+      "id": "L5_brief_conflict_dossier",
+      "initiator": "orchestrator",
+      "invalidates": [],
+      "kind": "terminal",
+      "to": "dossier",
+      "when": {
+        "result_name": "BRIEF_CONFLICT"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "L6",
+      "id": "L6_to_L7",
+      "initiator": "script",
+      "invalidates": [],
+      "kind": "forward",
+      "note": "STATIC_PASS includes configurable leftover debug/temp artifact check (D-T33)",
+      "to": "L7",
+      "when": {
+        "result_name": "STATIC_PASS"
+      }
+    },
+    {
+      "budget_ref": "L5_submissions",
+      "from": "L6",
+      "id": "L6_fail_to_L5",
+      "initiator": "dispatcher_only",
+      "invalidates": [
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L9B",
+        "L10"
+      ],
+      "kind": "back",
+      "note": "mechanical FAIL; keep code and edit; includes leftover debug/breakpoint and temp/scratch/backup artifacts in diff (D-T33; patterns configurable)",
+      "shallow_keep_worktree": true,
+      "to": "L5",
+      "when": {
+        "failure_category_in": [
+          "static_lint",
+          "static_types",
+          "static_signature",
+          "static_path",
+          "static_secret",
+          "static_lockfile",
+          "static_complexity_block",
+          "static_debug_leftover"
+        ]
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "L7",
+      "id": "L7_to_L8",
+      "initiator": "script",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "L8",
+      "when": {
+        "requires": "gated_tree_sha_recorded",
+        "result_name": "GREEN_PASS"
+      }
+    },
+    {
+      "budget_ref": "L5_submissions",
+      "from": "L7",
+      "id": "L7_fail_to_L5",
+      "initiator": "dispatcher_only",
+      "invalidates": [
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L9B",
+        "L10"
+      ],
+      "kind": "back",
+      "note": "mechanical FAIL; gated_tree_sha stale; full gate re-run after; developer gets full gate output+stacks",
+      "shallow_keep_worktree": true,
+      "to": "L5",
+      "when": {
+        "failure_category_in": [
+          "green_new_tests",
+          "green_old_tests",
+          "green_mutation"
+        ]
+      }
+    },
+    {
+      "budget_ref": "L7_mutation_gap",
+      "from": "L7",
+      "id": "L7_to_L7T",
+      "initiator": "dispatcher_only",
+      "invalidates": [
+        "L7"
+      ],
+      "kind": "back",
+      "note": "mutation is an honesty backstop alongside L8 hardcode review; does not catch hardcoding to test values",
+      "to": "L7T",
+      "when": {
+        "event": "mutation_gap"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "L7T",
+      "id": "L7T_to_L7",
+      "initiator": "script",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "L7",
+      "when": {
+        "event": "mutation_gap_closed"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "L8",
+      "id": "L8_to_L9",
+      "initiator": "script",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "L9",
+      "when": {
+        "result_name": "REVIEW_PASS"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "L8",
+      "id": "L8_to_L9B_light",
+      "initiator": "script",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "L9B",
+      "when": {
+        "event": "review_pass_light_skip_qa"
+      }
+    },
+    {
+      "budget_ref": "L8_review_rounds",
+      "from": "L8",
+      "id": "L8_blocking_to_L5",
+      "initiator": "orchestrator",
+      "invalidates": [
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L9B",
+        "L10"
+      ],
+      "kind": "back",
+      "note": "L8 English checklist item Code hardcoded to specific test values instead of implementing the behavior; verified only via backlog known-bad eval (no instruction-file line checks); mutation alone does not catch that",
+      "shallow_keep_worktree": true,
+      "to": "L5",
+      "when": {
+        "failure_category": "review_blocking"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "L9",
+      "id": "L9_to_L9B",
+      "initiator": "script",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "L9B",
+      "when": {
+        "result_name_in": [
+          "QA_PASS",
+          "QA_SKIP"
+        ]
+      }
+    },
+    {
+      "budget_ref": "L9_qa_bug_returns",
+      "deep_reset": true,
+      "from": "L9",
+      "id": "L9_bug_path",
+      "initiator": "orchestrator",
+      "invalidates": [
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L9B",
+        "L10"
+      ],
+      "kind": "back",
+      "to": "L3",
+      "when": {
+        "failure_category": "qa_bug"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "L9B",
+      "id": "L9B_to_WAITING_IRREVERSIBLE",
+      "initiator": "script",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "WAITING_IRREVERSIBLE",
+      "when": {
+        "event": "irreversible_change"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "WAITING_IRREVERSIBLE",
+      "id": "WAITING_IRREVERSIBLE_to_L9B",
+      "initiator": "owner",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "L9B",
+      "when": {
+        "event": "irreversible_acked"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "L9B",
+      "id": "L9B_to_L10",
+      "initiator": "script",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "L10",
+      "when": {
+        "result_name_in": [
+          "ROLLBACK_PASS",
+          "ROLLBACK_SKIP_PLAIN"
+        ]
+      }
+    },
+    {
+      "budget_ref": "L5_submissions",
+      "from": "L9B",
+      "id": "L9B_fail_to_L5",
+      "initiator": "dispatcher_only",
+      "invalidates": [
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L9B",
+        "L10"
+      ],
+      "kind": "back",
+      "shallow_keep_worktree": true,
+      "to": "L5",
+      "when": {
+        "failure_category": "rollback_fail"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "L10",
+      "id": "L10_to_WAITING_MERGE",
+      "initiator": "script",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "WAITING_MERGE",
+      "when": {
+        "event": "pr_opened",
+        "requires": "gated_tree_sha_fresh"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "L10",
+      "id": "L10_refuse_stale_tree",
+      "initiator": "dispatcher_only",
+      "invalidates": [],
+      "kind": "reject",
+      "to": "L10",
+      "when": {
+        "event": "envelope_or_pr_with_stale_gated_tree_sha"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "WAITING_MERGE",
+      "id": "WAITING_MERGE_to_L11",
+      "initiator": "owner",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "L11",
+      "when": {
+        "event": "merged"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "*",
+      "id": "any_timeout",
+      "initiator": "dispatcher_only",
+      "invalidates": [],
+      "kind": "side_effect",
+      "note": "stop container; status=timeout",
+      "to": "*",
+      "when": {
+        "failure_category": "timeout"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "*",
+      "id": "any_circuit_breaker",
+      "initiator": "dispatcher_only",
+      "invalidates": [],
+      "kind": "terminal",
+      "note": "trips only on identical diff-hash across consecutive attempts; same gate failure with different diffs uses edge budget",
+      "to": "dossier",
+      "when": {
+        "failure_category": "circuit_breaker"
+      }
+    },
+    {
+      "budget_ref": null,
+      "from": "dossier",
+      "id": "dossier_to_L11_cleanup",
+      "initiator": "dispatcher_only",
+      "invalidates": [],
+      "kind": "forward",
+      "to": "L11",
+      "when": {
+        "event": "dossier_recorded"
+      }
+    }
+  ],
+  "failure_categories": [
+    "import_error",
+    "build_error",
+    "assertion_honest_red",
+    "assertion_unexpected",
+    "empty_pass_rejected",
+    "static_lint",
+    "static_types",
+    "static_signature",
+    "static_path",
+    "static_secret",
+    "static_lockfile",
+    "static_complexity_block",
+    "static_debug_leftover",
+    "green_new_tests",
+    "green_old_tests",
+    "green_mutation",
+    "review_blocking",
+    "qa_bug",
+    "rollback_fail",
+    "timeout",
+    "circuit_breaker",
+    "budget_exhausted",
+    "malformed_request",
+    "forbidden_transition",
+    "idempotent_replay",
+    "host_gate_refuse",
+    "second_request_same_turn",
+    "test_write_scope_violate",
+    "test_contradicts_brief",
+    "dossier"
+  ],
+  "format": "keel_dispatcher_transitions",
+  "initiators": [
+    "dispatcher_only",
+    "orchestrator",
+    "owner",
+    "script"
+  ],
+  "schema_version": 1,
+  "stages": [
+    "start",
+    "L0",
+    "WAITING_D2",
+    "WAITING_BRIEF_V2",
+    "L1",
+    "L2",
+    "L2C",
+    "WAITING_SPLIT",
+    "DEPS",
+    "WAITING_DEP_D2",
+    "L3",
+    "L4",
+    "L5",
+    "L6",
+    "L7",
+    "L7T",
+    "L8",
+    "L9",
+    "L9B",
+    "WAITING_IRREVERSIBLE",
+    "L10",
+    "WAITING_MERGE",
+    "L11",
+    "dossier"
+  ],
+  "v1_skip_stages": [
+    "L9B"
+  ]
+}

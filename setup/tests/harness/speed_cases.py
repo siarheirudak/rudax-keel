@@ -4524,31 +4524,31 @@ def _add_catalog_id(text, expr, mid="M900"):
         "\n '%s': (%s, 'OLDQQ', 'NEWQQ', 'what', ['A1']),\n}\nSUITE_OF = {\n" % (mid, expr),
         1,
     )
-    suite = "    'M350': 'test-attacks.sh',\n}"
+    suite = "    'M370': 'test-runtime.sh',\n}"
     if suite not in text:
         raise RuntimeError("catalog")
     text = text.replace(
         suite,
-        "    'M350': 'test-attacks.sh',\n    '%s': 'test-attacks.sh',\n}" % mid,
+        "    'M370': 'test-runtime.sh',\n    '%s': 'test-attacks.sh',\n}" % mid,
         1,
     )
     return text
 
 
 def _add_ci_id(text, mid="M900"):
-    needle = '    "M350",\n]'
+    needle = '    "M370",\n]'
     if needle not in text:
         raise RuntimeError("catalog")
-    return text.replace(needle, '    "M350",\n    "%s",\n]' % mid, 1)
+    return text.replace(needle, '    "M370",\n    "%s",\n]' % mid, 1)
 
 
 def _add_files_id(text, files_expr, mid="M900"):
-    needle = '    "M350": ["setup/keel.sh"],\n}'
+    needle = '    "M370": ["setup/keel-doctor.sh"],\n}'
     if needle not in text:
         raise RuntimeError("catalog")
     return text.replace(
         needle,
-        '    "M350": ["setup/keel.sh"],\n    "%s": [%s],\n}' % (mid, files_expr),
+        '    "M370": ["setup/keel-doctor.sh"],\n    "%s": [%s],\n}' % (mid, files_expr),
         1,
     )
 
@@ -4943,8 +4943,8 @@ def case_s_a59():
 
     def both_ids(text):
         return text.replace(
-            '    "M350",\n]',
-            '    "M350",\n    "M900",\n    "M901",\n]',
+            '    "M370",\n]',
+            '    "M370",\n    "M900",\n    "M901",\n]',
             1,
         )
 
